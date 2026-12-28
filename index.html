@@ -1,0 +1,1724 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>سایه در دفتر کار | بازی ۲.۵ بعدی ترسناک</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;800;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #09090b;
+            font-family: 'Vazirmatn', sans-serif;
+            color: #f4f4f5;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+        }
+        .vignette {
+            pointer-events: none;
+            position: fixed;
+            inset: 0;
+            background: radial-gradient(circle, transparent 40%, rgba(0,0,0,0.85) 100%);
+            z-index: 10;
+        }
+        .red-alert-pulse {
+            animation: redPulse 0.45s infinite alternate;
+        }
+        @keyframes redPulse {
+            from { box-shadow: inset 0 0 60px rgba(220, 38, 38, 0.25); }
+            to { box-shadow: inset 0 0 130px rgba(220, 38, 38, 0.75); }
+        }
+        .glass-panel {
+            background: rgba(15, 15, 20, 0.88);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+        }
+        .char-card {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .char-card:hover {
+            transform: translateY(-3px);
+            border-color: #ef4444;
+        }
+        .char-card.selected {
+            border-color: #ef4444;
+            background: rgba(239, 68, 68, 0.18);
+            box-shadow: 0 0 20px rgba(239, 68, 68, 0.35);
+        }
+        .touch-btn {
+            background: rgba(255,255,255,0.12);
+            border: 1px solid rgba(255,255,255,0.2);
+            backdrop-filter: blur(6px);
+        }
+        .touch-btn:active {
+            background: rgba(239,68,68,0.45);
+        }
+    </style>
+</head>
+<body>
+    <!-- بوم اصلی بازی -->
+    <canvas id="gameCanvas"></canvas>
+    <div id="vignetteOverlay" class="vignette"></div>
+
+    <!-- صفحه منوی شروع -->
+    <div id="menuScreen" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm overflow-y-auto">
+        <div class="glass-panel rounded-3xl max-w-4xl w-full p-5 sm:p-8 shadow-2xl border border-zinc-800 my-auto">
+            <div class="text-center mb-6">
+                <h1 class="text-3xl sm:text-4xl font-black text-white tracking-tight">
+                    سایه در <span class="text-red-500">دفتر کار</span>
+                </h1>
+                <p class="text-xs sm:text-sm text-zinc-400 mt-2">
+                    یک نفر به صورت تصادفی با چراغ‌قوه دنبال بقیه می‌گردد. اگر نور سفید رویتان بیفتد، <span class="text-red-400 font-bold">قرمز</span> می‌شود!
+                </p>
+            </div>
+
+            <!-- بخش انتخاب و بارگذاری تصاویر واقعی -->
+            <div class="mb-4 bg-zinc-900/90 border border-zinc-800 rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+                <div class="text-center sm:text-right">
+                    <div class="text-xs sm:text-sm font-bold text-emerald-400 flex items-center justify-center sm:justify-start gap-1.5">
+                        <span>✅</span>
+                        <span>کاراکترهای تمام‌قد ۱۱ همکار به صورت ثابت داخل بازی فعال هستند</span>
+                    </div>
+                    <p id="spriteStatusText" class="text-[11px] text-zinc-400 mt-1">
+                        فایل پیش‌فرض: <span class="font-mono text-zinc-200">watermarked_img_8735565187120534549.png</span> (در صورت تمایل می‌توانید بافت محیط یا عکس دیگری جایگزین کنید).
+                    </p>
+                </div>
+                <div class="flex flex-wrap items-center justify-center gap-2">
+                    <label class="cursor-pointer px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-bold transition border border-zinc-700">
+                        تغییر شیت کاراکترها (اختیاری)
+                        <input id="spriteUploadInput" type="file" accept="image/*" class="hidden">
+                    </label>
+                    <label class="cursor-pointer px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-bold transition border border-zinc-700">
+                        بافت محیط (اختیاری)
+                        <input id="envUploadInput" type="file" accept="image/*" class="hidden">
+                    </label>
+                </div>
+            </div>
+
+            <!-- انتخاب شخصیت -->
+            <div class="mb-6">
+                <div class="flex items-center justify-between mb-3">
+                    <h2 class="text-sm sm:text-base font-bold text-zinc-200">شخصیت خود را انتخاب کنید (۱۱ همکار):</h2>
+                    <span id="selectedNameLabel" class="text-xs font-bold text-red-400 bg-red-950/60 px-3 py-1 rounded-full border border-red-800/50">بهنام</span>
+                </div>
+                <div id="characterGrid" class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2.5"></div>
+            </div>
+
+            <!-- بخش کد اتاق / حالت شبکه -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                <div class="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-4">
+                    <label class="block text-xs font-bold text-zinc-400 mb-2">نام / کد اتاق (برای مولتی‌پلیر آنلاین با PeerJS):</label>
+                    <div class="flex gap-2">
+                        <input id="roomCodeInput" type="text" value="OFFICE-404" class="flex-1 bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500 text-center font-mono tracking-wider">
+                        <button id="copyRoomBtn" class="px-3 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-xl text-xs font-bold transition">کپی کد</button>
+                    </div>
+                    <p id="networkStatusText" class="text-[11px] text-emerald-400 mt-2">
+                        وضعیت شبکه: آماده برای اتصال آنلاین با کد اتاق مشترک (PeerJS).
+                    </p>
+                </div>
+
+                <div class="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-4 flex flex-col justify-center text-xs text-zinc-300 space-y-1.5">
+                    <div class="font-bold text-zinc-100 mb-1">کنترل‌های بازی:</div>
+                    <div class="flex justify-between"><span>حرکت:</span><span class="font-mono text-amber-400">W A S D / جهت‌ها</span></div>
+                    <div class="flex justify-between"><span>چرخش چراغ‌قوه (شکارچی):</span><span class="font-mono text-amber-400">حرکت ماوس</span></div>
+                    <div class="flex justify-between"><span>دویدن سریع (Sprint):</span><span class="font-mono text-amber-400">کلید Shift</span></div>
+                </div>
+            </div>
+
+            <button id="startBtn" class="w-full py-4 rounded-2xl bg-gradient-to-r from-red-700 via-red-600 to-red-700 hover:from-red-600 hover:to-red-500 text-white font-black text-lg sm:text-xl shadow-[0_0_30px_rgba(220,38,38,0.45)] transition transform active:scale-[0.98] cursor-pointer">
+                ورود به لابی اتاق
+            </button>
+        </div>
+    </div>
+
+    <!-- صفحه لابی (اتاق انتظار قبل از شروع بازی) -->
+    <div id="lobbyScreen" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
+        <div class="glass-panel rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl border border-zinc-800">
+            <div class="flex items-center justify-between border-b border-zinc-800 pb-4 mb-5">
+                <div>
+                    <h2 class="text-2xl font-black text-white">لابی اتاق <span id="lobbyRoomCode" class="text-red-500 font-mono">OFFICE-404</span></h2>
+                    <p id="lobbyRoleHint" class="text-xs text-zinc-400 mt-1">در حال اتصال به اتاق...</p>
+                </div>
+                <button id="leaveLobbyBtn" class="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-zinc-300 transition">خروج</button>
+            </div>
+
+            <div class="mb-5">
+                <div class="text-xs font-bold text-zinc-400 mb-2">بازیکنان متصل در اتاق:</div>
+                <div id="lobbyPlayersList" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-64 overflow-y-auto pr-1"></div>
+            </div>
+
+            <div id="duplicateCharWarning" class="hidden mb-4 bg-red-950/70 border border-red-500/70 rounded-2xl p-3.5">
+                <div class="text-xs font-black text-red-300 mb-2">
+                    ⚠️ این کاراکتر قبلاً توسط بازیکن دیگری انتخاب شده است! لطفاً یکی از کاراکترهای آزاد زیر را انتخاب کنید تا دکمه «آماده‌ام» فعال شود:
+                </div>
+                <div id="availableCharsGrid" class="flex flex-wrap gap-2"></div>
+            </div>
+
+            <div class="mb-4 flex items-center justify-between bg-zinc-900/80 border border-zinc-800 rounded-2xl px-4 py-2.5">
+                <label class="flex items-center gap-2 cursor-pointer select-none text-xs text-zinc-200">
+                    <input id="fillWithBotsCheckbox" type="checkbox" checked class="w-4 h-4 accent-red-600 rounded">
+                    <span>هوش مصنوعی (بات) به‌جای شخصیت‌های انتخاب‌نشده بازی کند</span>
+                </label>
+                <span id="botModeBadge" class="text-[10px] font-bold text-zinc-400">فقط میزبان</span>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-3">
+                <button id="readyBtn" class="flex-1 py-3.5 rounded-2xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-white font-black text-base transition cursor-pointer">
+                    آماده‌ام (Ready)
+                </button>
+                <button id="hostStartBtn" class="hidden flex-1 py-3.5 rounded-2xl bg-gradient-to-r from-red-700 via-red-600 to-red-700 hover:from-red-600 hover:to-red-500 text-white font-black text-base shadow-[0_0_25px_rgba(220,38,38,0.45)] transition cursor-pointer">
+                    شروع بازی برای همه
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- رابط کاربری حین بازی (HUD) -->
+    <div id="hud" class="hidden fixed inset-0 z-20 pointer-events-none p-3 sm:p-5 flex flex-col justify-between">
+        <div class="flex items-start justify-between gap-2">
+            <div class="glass-panel rounded-2xl px-4 py-2.5 flex items-center gap-3 pointer-events-auto">
+                <div id="hudAvatar" class="w-10 h-10 rounded-full flex items-center justify-center font-black text-lg border-2 border-zinc-600 shadow-inner">ب</div>
+                <div>
+                    <div id="hudPlayerName" class="text-sm font-bold text-white leading-tight">بهنام</div>
+                    <div id="hudRoleBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-full mt-0.5 inline-block bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                        فراری
+                    </div>
+                </div>
+            </div>
+
+            <div class="glass-panel rounded-2xl px-5 py-2 text-center border-red-900/40 shadow-lg">
+                <div class="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">زمان باقی‌مانده</div>
+                <div id="timerDisplay" class="text-2xl sm:text-3xl font-black font-mono text-white tracking-widest leading-none mt-1">02:00</div>
+            </div>
+
+            <div class="glass-panel rounded-2xl px-4 py-2.5 text-left sm:text-right">
+                <div class="text-[11px] text-zinc-400">بازمانده‌ها: <span id="aliveCount" class="text-emerald-400 font-black text-sm">10/10</span></div>
+                <div class="text-[11px] text-zinc-400 mt-0.5">شکارچی: <span id="hunterNameDisplay" class="text-red-400 font-bold">---</span></div>
+            </div>
+        </div>
+
+        <div id="chaseAlertBanner" class="hidden self-center glass-panel border-red-500 bg-red-950/70 px-6 py-2 rounded-full text-red-200 font-black text-sm sm:text-base shadow-[0_0_25px_rgba(239,68,68,0.8)] animate-bounce">
+            ⚠️ نور قرمز شد! شکارچی لبخند می‌زند و می‌آید... فرار کن!
+        </div>
+
+        <!-- پیام‌های چت سریع در سمت چپ تصویر -->
+        <div id="chatFeed" class="fixed left-4 top-24 z-20 flex flex-col gap-2 max-w-xs pointer-events-none"></div>
+
+        <!-- دکمه‌های پیام آماده در سمت راست صفحه -->
+        <div id="quickChatPanel" class="fixed right-4 top-24 z-20 flex flex-col gap-1.5 pointer-events-auto">
+            <button type="button" data-msg="اگه میتونی منو بگیر! 😜" class="quick-chat-btn glass-panel hover:bg-red-950/80 hover:border-red-500/60 border border-zinc-700/80 rounded-xl px-3 py-1.5 text-[11px] font-bold text-zinc-200 text-right transition cursor-pointer shadow-lg">اگه میتونی منو بگیر! 😜</button>
+            <button type="button" data-msg="عمراً پیدام کنه! 🤭" class="quick-chat-btn glass-panel hover:bg-red-950/80 hover:border-red-500/60 border border-zinc-700/80 rounded-xl px-3 py-1.5 text-[11px] font-bold text-zinc-200 text-right transition cursor-pointer shadow-lg">عمراً پیدام کنه! 🤭</button>
+            <button type="button" data-msg="آخ آخ نزدیکمه! 😱" class="quick-chat-btn glass-panel hover:bg-red-950/80 hover:border-red-500/60 border border-zinc-700/80 rounded-xl px-3 py-1.5 text-[11px] font-bold text-zinc-200 text-right transition cursor-pointer shadow-lg">آخ آخ نزدیکمه! 😱</button>
+            <button type="button" data-msg="دارم میام سراغتون! 😈" class="quick-chat-btn glass-panel hover:bg-red-950/80 hover:border-red-500/60 border border-zinc-700/80 rounded-xl px-3 py-1.5 text-[11px] font-bold text-zinc-200 text-right transition cursor-pointer shadow-lg">دارم میام سراغتون! 😈</button>
+            <button type="button" data-msg="اینجا چه تاریکه... 🔦" class="quick-chat-btn glass-panel hover:bg-red-950/80 hover:border-red-500/60 border border-zinc-700/80 rounded-xl px-3 py-1.5 text-[11px] font-bold text-zinc-200 text-right transition cursor-pointer shadow-lg">اینجا چه تاریکه... 🔦</button>
+        </div>
+
+        <div class="flex items-end justify-between gap-4">
+            <div class="glass-panel rounded-2xl px-4 py-3 w-48 sm:w-64">
+                <div class="flex justify-between text-[11px] font-bold mb-1.5">
+                    <span class="text-zinc-300">انرژی دویدن (Shift)</span>
+                    <span id="staminaText" class="text-amber-400 font-mono">100%</span>
+                </div>
+                <div class="w-full h-2.5 bg-zinc-900 rounded-full overflow-hidden border border-zinc-700">
+                    <div id="staminaBar" class="h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-75" style="width: 100%;"></div>
+                </div>
+            </div>
+
+            <div class="flex sm:hidden items-end gap-2 pointer-events-auto">
+                <div class="grid grid-cols-3 gap-1">
+                    <div></div>
+                    <button id="btnUp" class="touch-btn w-11 h-11 rounded-xl flex items-center justify-center font-bold text-lg">▲</button>
+                    <div></div>
+                    <button id="btnRight" class="touch-btn w-11 h-11 rounded-xl flex items-center justify-center font-bold text-lg">◀</button>
+                    <button id="btnDown" class="touch-btn w-11 h-11 rounded-xl flex items-center justify-center font-bold text-lg">▼</button>
+                    <button id="btnLeft" class="touch-btn w-11 h-11 rounded-xl flex items-center justify-center font-bold text-lg">▶</button>
+                </div>
+                <button id="btnSprint" class="touch-btn h-14 px-4 rounded-xl text-xs font-bold text-amber-300 border-amber-500/40">دویدن</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- صفحه پایان بازی -->
+    <div id="endScreen" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
+        <div class="glass-panel rounded-3xl max-w-md w-full p-8 text-center border border-zinc-700 shadow-2xl">
+            <div id="endEmoji" class="text-6xl mb-4">😈</div>
+            <h2 id="endTitle" class="text-3xl font-black mb-2 text-white">پایان بازی</h2>
+            <p id="endDesc" class="text-zinc-300 text-sm mb-6">توضیحات نتیجه بازی اینجا نمایش داده می‌شود.</p>
+            <div class="flex gap-3">
+                <button id="restartBtn" class="flex-1 py-3 rounded-xl bg-red-600 hover:bg-red-500 font-bold text-white transition cursor-pointer">دست بعدی (رندوم)</button>
+                <button id="backToMenuBtn" class="px-5 py-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 font-bold text-zinc-200 transition cursor-pointer">منوی اصلی</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- پیام کوچک -->
+    <div id="toast" class="hidden fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-zinc-900 border border-zinc-700 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-xl">
+        کد اتاق کپی شد!
+    </div>
+
+    <script>
+        // ==========================================
+        // ۱. تنظیمات پایه و لیست ۱۱ شخصیت واقعی تمام‌قد
+        // ==========================================
+        const DEFAULT_SPRITE_FILE = 'watermarked_img_8735565187120534549.png';
+
+        const CHARACTERS = [
+            { id: 0, name: 'بهنام', color: '#3b82f6', hair: '#18181b', shirt: '#1f2937', hijab: false, initial: 'ب', crop: { x: 0.08, y: 0.015, w: 0.09, h: 0.30 } },
+            { id: 1, name: 'آقای شهبازی', color: '#6366f1', hair: '#18181b', shirt: '#111827', hijab: false, initial: 'ش', crop: { x: 0.33, y: 0.015, w: 0.09, h: 0.30 } },
+            { id: 2, name: 'خانم مرادی', color: '#a855f7', hair: '#18181b', shirt: '#c4b5fd', hijab: true, initial: 'م', crop: { x: 0.58, y: 0.015, w: 0.09, h: 0.30 } },
+            { id: 3, name: 'سحر', color: '#f59e0b', hair: '#18181b', shirt: '#d6d3d1', hijab: true, initial: 'س', crop: { x: 0.83, y: 0.015, w: 0.09, h: 0.30 } },
+            { id: 4, name: 'مجتبی', color: '#0ea5e9', hair: '#18181b', shirt: '#475569', hijab: false, initial: 'م', crop: { x: 0.08, y: 0.34, w: 0.09, h: 0.30 } },
+            { id: 5, name: 'شبنم', color: '#ec4899', hair: '#18181b', shirt: '#fbcfe8', hijab: true, initial: 'ش', crop: { x: 0.33, y: 0.34, w: 0.09, h: 0.30 } },
+            { id: 6, name: 'خانم رحیمی', color: '#14b8a6', hair: '#3f3f46', shirt: '#18181b', hijab: true, initial: 'ر', crop: { x: 0.58, y: 0.34, w: 0.09, h: 0.30 } },
+            { id: 7, name: 'دانش', color: '#ef4444', hair: '#27272a', shirt: '#1e3a8a', hijab: false, initial: 'د', crop: { x: 0.83, y: 0.34, w: 0.09, h: 0.30 } },
+            { id: 8, name: 'وحید', color: '#64748b', hair: '#18181b', shirt: '#9ca3af', hijab: false, initial: 'و', crop: { x: 0.21, y: 0.66, w: 0.09, h: 0.30 } },
+            { id: 9, name: 'پریسا', color: '#38bdf8', hair: '#18181b', shirt: '#bfdbfe', hijab: true, initial: 'پ', crop: { x: 0.455, y: 0.66, w: 0.09, h: 0.30 } },
+            { id: 10, name: 'پگاه', color: '#10b981', hair: '#18181b', shirt: '#86efac', hijab: true, initial: 'پ', crop: { x: 0.705, y: 0.66, w: 0.09, h: 0.30 } }
+        ];
+
+        let spriteSheetImg = new Image();
+        let spriteSheetLoaded = false;
+        let spriteDataUrls = {};
+        let portraitImages = {};
+        let envImg = new Image();
+        let envImgLoaded = false;
+
+        const STORAGE_KEY_PORTRAITS = 'office_horror_fullbody_v2';
+
+        function loadPortraitsFromStorage() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY_PORTRAITS);
+                if (!raw) return false;
+                const saved = JSON.parse(raw);
+                if (saved && Object.keys(saved).length === CHARACTERS.length) {
+                    spriteDataUrls = saved;
+                    Object.keys(saved).forEach(id => {
+                        const img = new Image();
+                        img.src = saved[id];
+                        portraitImages[id] = img;
+                    });
+                    spriteSheetLoaded = true;
+                    const status = document.getElementById('spriteStatusText');
+                    if (status) {
+                        status.innerHTML = `<span class="text-emerald-400 font-bold">✅ کاراکترهای تمام‌قد ۱۱ همکار از حافظه دائم بازی بارگذاری شدند.</span>`;
+                    }
+                    renderCharacterMenu();
+                    return true;
+                }
+            } catch (e) {}
+            return false;
+        }
+
+        function slicePortraitsFromImage(img) {
+            spriteDataUrls = {};
+            portraitImages = {};
+            const iw = img.naturalWidth || img.width;
+            const ih = img.naturalHeight || img.height;
+            CHARACTERS.forEach(c => {
+                const off = document.createElement('canvas');
+                const tw = 140;
+                const th = 260;
+                off.width = tw;
+                off.height = th;
+                const octx = off.getContext('2d');
+
+                const sx = c.crop.x * iw;
+                const sy = c.crop.y * ih;
+                const sw = c.crop.w * iw;
+                const sh = c.crop.h * ih;
+
+                octx.drawImage(img, sx, sy, sw, sh, 0, 0, tw, th);
+
+                try {
+                    const imgData = octx.getImageData(0, 0, tw, th);
+                    const data = imgData.data;
+                    for (let i = 0; i < data.length; i += 4) {
+                        const r = data[i], g = data[i + 1], b = data[i + 2];
+                        if (r > 238 && g > 238 && b > 238) {
+                            data[i + 3] = 0;
+                        } else if (r > 220 && g > 220 && b > 220) {
+                            data[i + 3] = Math.min(data[i + 3], 60);
+                        }
+                    }
+                    octx.putImageData(imgData, 0, 0);
+                } catch (e) {}
+
+                try {
+                    const url = off.toDataURL('image/png');
+                    spriteDataUrls[c.id] = url;
+                    const pImg = new Image();
+                    pImg.src = url;
+                    portraitImages[c.id] = pImg;
+                } catch (e) {}
+            });
+            try {
+                if (Object.keys(spriteDataUrls).length === CHARACTERS.length) {
+                    localStorage.setItem(STORAGE_KEY_PORTRAITS, JSON.stringify(spriteDataUrls));
+                }
+            } catch (e) {}
+            spriteSheetLoaded = true;
+            const status = document.getElementById('spriteStatusText');
+            if (status) {
+                status.innerHTML = `<span class="text-emerald-400 font-bold">✅ هر ۱۱ کاراکتر تمام‌قد به صورت ثابت در بازی ذخیره شدند!</span>`;
+            }
+            renderCharacterMenu();
+        }
+
+        // بارگذاری خودکار شیت کاراکترها (سازگار با GitHub Pages)
+        if (!loadPortraitsFromStorage()) {
+            spriteSheetImg.crossOrigin = 'anonymous';
+            spriteSheetImg.onload = () => {
+                slicePortraitsFromImage(spriteSheetImg);
+            };
+            spriteSheetImg.onerror = () => {
+                const status = document.getElementById('spriteStatusText');
+                if (status) {
+                    status.innerHTML = `فایل <span class="font-mono text-zinc-200">${DEFAULT_SPRITE_FILE}</span> در کنار HTML پیدا نشد. برای ذخیره همیشگی، آن را یک بار از دکمه <span class="text-amber-400 font-bold">«تغییر شیت کاراکترها»</span> انتخاب کنید.`;
+                }
+            };
+            spriteSheetImg.src = './' + DEFAULT_SPRITE_FILE + '?v=1';
+        }
+
+        document.getElementById('spriteUploadInput').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const img = new Image();
+                img.onload = () => {
+                    spriteSheetImg = img;
+                    slicePortraitsFromImage(img);
+                };
+                img.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+
+        document.getElementById('envUploadInput').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const img = new Image();
+                img.onload = () => {
+                    envImg = img;
+                    envImgLoaded = true;
+                    const toast = document.getElementById('toast');
+                    toast.textContent = 'بافت محیط با موفقیت اعمال شد!';
+                    toast.classList.remove('hidden');
+                    setTimeout(() => {
+                        toast.classList.add('hidden');
+                        toast.textContent = 'کد اتاق کپی شد!';
+                    }, 2000);
+                };
+                img.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+
+        // ==========================================
+        // ۲. متغیرهای اصلی بازی، بوم، صدا و شبکه (PeerJS)
+        // ==========================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const lightCanvas = document.createElement('canvas');
+        const lctx = lightCanvas.getContext('2d');
+
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+        function resize() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+            lightCanvas.width = width;
+            lightCanvas.height = height;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        const WORLD_W = 2400;
+        const WORLD_H = 1600;
+        const GAME_DURATION = 120;
+
+        let selectedCharId = 0;
+        let gameState = 'menu';
+        let timeLeft = GAME_DURATION;
+        let lastTime = 0;
+        let hunterId = 0;
+        let alertActive = false;
+        let alertTimer = 0;
+
+        let obstacles = [];
+        let props = [];
+        let players = [];
+        const camera = { x: WORLD_W / 2, y: WORLD_H / 2 };
+        const keys = {};
+        const mouse = { x: width / 2, y: height / 2 };
+
+        let peer = null;
+        let isHost = false;
+        let hostConn = null;
+        let clientConns = [];
+        let peerStates = {};
+        let netSyncTimer = 0;
+        let localReady = false;
+        let lobbyPeers = {}; // { charId: { charId, name, ready, isHost } }
+        let fillWithBots = true;
+
+        function setNetworkStatus(text, isOk = true) {
+            const el = document.getElementById('networkStatusText');
+            if (!el) return;
+            el.textContent = text;
+            el.className = `text-[11px] mt-2 ${isOk ? 'text-emerald-400' : 'text-amber-400'}`;
+        }
+
+        function broadcastNet(msg, excludeConn = null) {
+            if (isHost) {
+                clientConns.forEach(c => {
+                    if (c !== excludeConn && c.open) c.send(msg);
+                });
+            } else if (hostConn && hostConn.open) {
+                hostConn.send(msg);
+            }
+        }
+
+        function renderLobby() {
+            const listEl = document.getElementById('lobbyPlayersList');
+            const hostStartBtn = document.getElementById('hostStartBtn');
+            const lobbyRoleHint = document.getElementById('lobbyRoleHint');
+            const readyBtn = document.getElementById('readyBtn');
+            const botsCb = document.getElementById('fillWithBotsCheckbox');
+            const dupWarning = document.getElementById('duplicateCharWarning');
+            const availGrid = document.getElementById('availableCharsGrid');
+            if (!listEl) return;
+
+            if (botsCb) {
+                botsCb.disabled = !isHost;
+                botsCb.checked = fillWithBots;
+            }
+
+            // بررسی اینکه آیا کاراکتر فعلی توسط بازیکن دیگری در لابی گرفته شده است یا نه
+            const otherPeers = Object.values(lobbyPeers).filter(p => p.charId !== selectedCharId || (p.peerId && peer && p.peerId !== peer.id));
+            const takenByOther = otherPeers.some(p => p.charId === selectedCharId);
+
+            if (takenByOther && localReady) {
+                localReady = false;
+            }
+
+            const me = CHARACTERS.find(c => c.id === selectedCharId);
+            if (!takenByOther) {
+                lobbyPeers[selectedCharId] = {
+                    charId: selectedCharId,
+                    name: me ? me.name : 'بازیکن',
+                    ready: localReady,
+                    isHost,
+                    peerId: peer ? peer.id : 'local'
+                };
+            }
+
+            const entries = Object.values(lobbyPeers);
+            listEl.innerHTML = entries.map(p => `
+                <div class="flex items-center justify-between bg-zinc-900/90 border ${p.ready ? 'border-emerald-500/60' : 'border-zinc-800'} rounded-2xl px-4 py-2.5">
+                    <div class="flex items-center gap-2">
+                        <span class="text-sm font-bold text-white">${p.name}</span>
+                        ${p.isHost ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">میزبان</span>' : ''}
+                    </div>
+                    <span class="text-xs font-black ${p.ready ? 'text-emerald-400' : 'text-zinc-500'}">
+                        ${p.ready ? 'آماده ✅' : 'منتظر...'}
+                    </span>
+                </div>
+            `).join('');
+
+            if (dupWarning && availGrid) {
+                if (takenByOther) {
+                    dupWarning.classList.remove('hidden');
+                    const takenIds = new Set(entries.map(p => p.charId));
+                    const freeChars = CHARACTERS.filter(c => !takenIds.has(c.id));
+                    availGrid.innerHTML = freeChars.map(c => `
+                        <button type="button" data-char-id="${c.id}" class="pick-free-char px-3 py-1.5 rounded-xl bg-zinc-900 hover:bg-emerald-700 border border-zinc-600 hover:border-emerald-400 text-xs font-bold text-white transition cursor-pointer">
+                            ${c.name}
+                        </button>
+                    `).join('');
+                    availGrid.querySelectorAll('.pick-free-char').forEach(btn => {
+                        btn.onclick = () => {
+                            const newId = Number(btn.dataset.charId);
+                            const oldId = selectedCharId;
+                            selectedCharId = newId;
+                            const newChar = CHARACTERS.find(c => c.id === newId);
+                            document.getElementById('selectedNameLabel').textContent = newChar ? newChar.name : '';
+                            renderCharacterMenu();
+                            sound.playClick();
+                            broadcastNet({
+                                type: 'lobby_update',
+                                senderCharId: selectedCharId,
+                                oldCharId: oldId,
+                                name: newChar ? newChar.name : 'بازیکن',
+                                ready: false,
+                                isHost,
+                                peerId: peer ? peer.id : 'local'
+                            });
+                            renderLobby();
+                        };
+                    });
+                } else {
+                    dupWarning.classList.add('hidden');
+                }
+            }
+
+            readyBtn.disabled = takenByOther;
+            if (takenByOther) {
+                readyBtn.textContent = 'ابتدا کاراکتر آزاد انتخاب کنید';
+                readyBtn.className = 'flex-1 py-3.5 rounded-2xl bg-zinc-900 border border-red-800/70 text-red-400 font-black text-sm cursor-not-allowed opacity-80';
+            } else {
+                readyBtn.textContent = localReady ? 'لغو آمادگی ❌' : 'آماده‌ام (Ready)';
+                readyBtn.className = localReady
+                    ? 'flex-1 py-3.5 rounded-2xl bg-emerald-700 hover:bg-emerald-600 border border-emerald-500 text-white font-black text-base transition cursor-pointer'
+                    : 'flex-1 py-3.5 rounded-2xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-white font-black text-base transition cursor-pointer';
+            }
+
+            if (isHost) {
+                hostStartBtn.classList.remove('hidden');
+                lobbyRoleHint.textContent = 'شما میزبان هستید. وقتی همه آماده شدند، بازی را شروع کنید.';
+            } else {
+                hostStartBtn.classList.add('hidden');
+                lobbyRoleHint.textContent = 'منتظر بمانید تا میزبان بازی را شروع کند.';
+            }
+        }
+
+        function handleNetMessage(msg, fromConn = null) {
+            if (!msg) return;
+            if (msg.type === 'lobby_update') {
+                if (typeof msg.oldCharId === 'number' && msg.oldCharId !== msg.senderCharId) {
+                    delete lobbyPeers[msg.oldCharId];
+                }
+                lobbyPeers[msg.senderCharId] = {
+                    charId: msg.senderCharId,
+                    name: msg.name,
+                    ready: msg.ready,
+                    isHost: !!msg.isHost,
+                    peerId: msg.peerId || ''
+                };
+                renderLobby();
+                if (isHost) broadcastNet(msg, fromConn);
+                return;
+            }
+            if (msg.senderCharId === selectedCharId) return;
+            if (msg.type === 'lobby_snapshot' && msg.peers) {
+                lobbyPeers = { ...lobbyPeers, ...msg.peers };
+                renderLobby();
+            }
+            if (msg.type === 'state') {
+                peerStates[msg.senderCharId] = { ...msg.player, lastSeen: performance.now() };
+                if (isHost) broadcastNet(msg, fromConn);
+            }
+            if (msg.type === 'start') {
+                hunterId = msg.hunterId;
+                if (typeof msg.fillWithBots === 'boolean') fillWithBots = msg.fillWithBots;
+                document.getElementById('lobbyScreen').classList.add('hidden');
+                if (gameState !== 'playing') {
+                    startGame(true);
+                } else {
+                    players.forEach(p => { p.isHunter = (p.id === hunterId); });
+                    const hunter = players.find(p => p.isHunter);
+                    const hNameEl = document.getElementById('hunterNameDisplay');
+                    if (hunter && hNameEl) hNameEl.textContent = hunter.name;
+                }
+            }
+            if (msg.type === 'lobby_config' && typeof msg.fillWithBots === 'boolean') {
+                fillWithBots = msg.fillWithBots;
+                renderLobby();
+            }
+            if (msg.type === 'quick_chat' && msg.text) {
+                showChatMessage(msg.senderName || 'بازیکن', msg.text, !!msg.isHunter);
+                if (isHost) broadcastNet(msg, fromConn);
+            }
+        }
+
+        function showChatMessage(senderName, text, isHunterMsg = false) {
+            const feed = document.getElementById('chatFeed');
+            if (!feed) return;
+            const bubble = document.createElement('div');
+            bubble.className = `glass-panel rounded-2xl px-3.5 py-2 border shadow-xl text-xs transition-all duration-300 ${
+                isHunterMsg ? 'border-red-500/70 bg-red-950/80' : 'border-zinc-700/80'
+            }`;
+            bubble.innerHTML = `<span class="font-black ${isHunterMsg ? 'text-red-400' : 'text-amber-400'}">${senderName}:</span> <span class="text-white font-semibold">${text}</span>`;
+            feed.appendChild(bubble);
+            while (feed.children.length > 5) {
+                feed.removeChild(feed.firstChild);
+            }
+            setTimeout(() => {
+                bubble.style.opacity = '0';
+                bubble.style.transform = 'translateX(-12px)';
+                setTimeout(() => bubble.remove(), 300);
+            }, 5000);
+        }
+
+        document.querySelectorAll('.quick-chat-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                if (gameState !== 'playing') return;
+                sound.init();
+                sound.playClick();
+                const local = players.find(p => p.isLocal);
+                const text = btn.dataset.msg;
+                const senderName = local ? local.name : 'بازیکن';
+                const isHunterMsg = local ? local.isHunter : false;
+                showChatMessage(senderName, text, isHunterMsg);
+                broadcastNet({
+                    type: 'quick_chat',
+                    senderCharId: selectedCharId,
+                    senderName,
+                    isHunter: isHunterMsg,
+                    text
+                });
+            });
+        });
+
+        function destroyNetwork() {
+            clientConns.forEach(c => { try { c.close(); } catch (e) {} });
+            clientConns = [];
+            if (hostConn) { try { hostConn.close(); } catch (e) {} hostConn = null; }
+            if (peer) { try { peer.destroy(); } catch (e) {} peer = null; }
+            lobbyPeers = {};
+        }
+
+        function initNetworkChannel(onReady) {
+            const roomCode = (document.getElementById('roomCodeInput').value || 'OFFICE-404').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+            const hostId = `office-horror-v1-${roomCode}`;
+            if (typeof Peer === 'undefined') {
+                setNetworkStatus('وضعیت شبکه: حالت آفلاین (کتابخانه PeerJS در دسترس نیست).', false);
+                if (onReady) onReady(true);
+                return;
+            }
+            destroyNetwork();
+
+            const tempHost = new Peer(hostId);
+            let settled = false;
+
+            tempHost.on('open', () => {
+                if (settled) return;
+                settled = true;
+                peer = tempHost;
+                isHost = true;
+                setNetworkStatus(`وضعیت شبکه: میزبان اتاق ${roomCode} فعال است. منتظر دوستان...`, true);
+                peer.on('connection', (conn) => {
+                    clientConns.push(conn);
+                    conn.on('data', (data) => handleNetMessage(data, conn));
+                    conn.on('open', () => {
+                        setNetworkStatus(`وضعیت شبکه: ${clientConns.length} بازیکن به اتاق ${roomCode} متصل شدند.`, true);
+                        conn.send({ type: 'lobby_snapshot', senderCharId: selectedCharId, peers: lobbyPeers });
+                        if (gameState === 'playing') {
+                            conn.send({ type: 'start', senderCharId: selectedCharId, hunterId });
+                        }
+                    });
+                    conn.on('close', () => {
+                        clientConns = clientConns.filter(c => c !== conn);
+                    });
+                });
+                if (onReady) onReady(true);
+            });
+
+            tempHost.on('error', (err) => {
+                if (settled) return;
+                settled = true;
+                try { tempHost.destroy(); } catch (e) {}
+                if (err && err.type === 'unavailable-id') {
+                    isHost = false;
+                    peer = new Peer();
+                    peer.on('open', () => {
+                        hostConn = peer.connect(hostId, { reliable: false });
+                        hostConn.on('open', () => {
+                            setNetworkStatus(`وضعیت شبکه: به اتاق ${roomCode} متصل شدید!`, true);
+                            if (onReady) onReady(false);
+                        });
+                        hostConn.on('data', (data) => handleNetMessage(data, hostConn));
+                        hostConn.on('error', () => {
+                            setNetworkStatus('خطا در اتصال به میزبان اتاق.', false);
+                            if (onReady) onReady(false);
+                        });
+                    });
+                    peer.on('error', () => {
+                        setNetworkStatus('اتصال PeerJS برقرار نشد (حالت آفلاین).', false);
+                        if (onReady) onReady(false);
+                    });
+                } else {
+                    setNetworkStatus('اتصال PeerJS برقرار نشد (حالت آفلاین).', false);
+                    if (onReady) onReady(true);
+                }
+            });
+        }
+
+        const sound = {
+            ctx: null,
+            lastBeat: 0,
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume().catch(() => {});
+                }
+            },
+            playTone(freq, type, duration, vol = 0.1) {
+                if (!this.ctx) return;
+                try {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                    gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + duration);
+                } catch (e) {}
+            },
+            playClick() { this.playTone(520, 'sine', 0.08, 0.08); },
+            playRedAlert() {
+                this.playTone(180, 'sawtooth', 0.35, 0.12);
+                setTimeout(() => this.playTone(140, 'sawtooth', 0.45, 0.14), 120);
+            },
+            playCatch() {
+                this.playTone(95, 'sawtooth', 0.5, 0.18);
+                this.playTone(60, 'square', 0.6, 0.12);
+            },
+            playHeartbeat(fast) {
+                const now = performance.now();
+                const interval = fast ? 380 : 720;
+                if (now - this.lastBeat > interval) {
+                    this.lastBeat = now;
+                    this.playTone(55, 'sine', 0.12, fast ? 0.16 : 0.08);
+                    setTimeout(() => this.playTone(48, 'sine', 0.1, fast ? 0.12 : 0.05), 110);
+                }
+            }
+        };
+
+        // ==========================================
+        // ۳. ساخت نقشه ۲.۵ بعدی دفتر کار
+        // ==========================================
+        function buildOfficeMap() {
+            obstacles = [];
+            props = [];
+
+            obstacles.push({ x: 0, y: 0, w: WORLD_W, h: 50, type: 'wall', height: 48 });
+            obstacles.push({ x: 0, y: WORLD_H - 50, w: WORLD_W, h: 50, type: 'wall', height: 48 });
+            obstacles.push({ x: 0, y: 0, w: 50, h: WORLD_H, type: 'wall', height: 48 });
+            obstacles.push({ x: WORLD_W - 50, y: 0, w: 50, h: WORLD_H, type: 'wall', height: 48 });
+
+            const deskPositions = [
+                { x: 240, y: 260 }, { x: 840, y: 260 }, { x: 1480, y: 260 }, { x: 1920, y: 260 },
+                { x: 240, y: 720 }, { x: 840, y: 720 }, { x: 1480, y: 720 }, { x: 1920, y: 720 },
+                { x: 240, y: 1160 }, { x: 840, y: 1160 }, { x: 1480, y: 1160 }, { x: 1920, y: 1160 }
+            ];
+
+            deskPositions.forEach(pos => {
+                obstacles.push({ x: pos.x, y: pos.y, w: 280, h: 110, type: 'desk', height: 32 });
+                props.push({ type: 'chair', x: pos.x + 70, y: pos.y - 38 });
+                props.push({ type: 'chair', x: pos.x + 210, y: pos.y - 38 });
+                props.push({ type: 'chair', x: pos.x + 70, y: pos.y + 148 });
+                props.push({ type: 'chair', x: pos.x + 210, y: pos.y + 148 });
+            });
+
+            obstacles.push({ x: 640, y: 420, w: 30, h: 140, type: 'whiteboard', height: 44 });
+            obstacles.push({ x: 1240, y: 840, w: 30, h: 140, type: 'whiteboard', height: 44 });
+            obstacles.push({ x: 1780, y: 420, w: 140, h: 30, type: 'whiteboard', height: 44 });
+
+            obstacles.push({ x: 1180, y: 50, w: 220, h: 75, type: 'cabinet', height: 42 });
+            obstacles.push({ x: 1180, y: WORLD_H - 125, w: 220, h: 75, type: 'cabinet', height: 42 });
+            obstacles.push({ x: 50, y: 740, w: 90, h: 200, type: 'cabinet', height: 42 });
+
+            const plants = [
+                { x: 120, y: 120 }, { x: WORLD_W - 120, y: 120 },
+                { x: 120, y: WORLD_H - 120 }, { x: WORLD_W - 120, y: WORLD_H - 120 },
+                { x: 740, y: 260 }, { x: 1340, y: 680 }, { x: 1840, y: 1100 }
+            ];
+            plants.forEach(p => props.push({ type: 'plant', x: p.x, y: p.y }));
+        }
+
+        // ==========================================
+        // ۵. ساخت رابط کاربری انتخاب ۱۱ شخصیت
+        // ==========================================
+        const characterGrid = document.getElementById('characterGrid');
+        const selectedNameLabel = document.getElementById('selectedNameLabel');
+
+        function renderCharacterMenu() {
+            characterGrid.innerHTML = '';
+            CHARACTERS.forEach(c => {
+                const btn = document.createElement('button');
+                btn.className = `char-card glass-panel rounded-2xl p-2 flex flex-col items-center gap-1.5 cursor-pointer border ${c.id === selectedCharId ? 'selected' : 'border-zinc-800'}`;
+                const portraitUrl = spriteDataUrls[c.id];
+                const avatarHtml = portraitUrl
+                    ? `<img src="${portraitUrl}" alt="${c.name}" class="w-14 h-14 sm:w-16 sm:h-16 rounded-full object-cover border-2 ${c.id === selectedCharId ? 'border-red-500 shadow-[0_0_12px_rgba(239,68,68,0.6)]' : 'border-zinc-600'}">`
+                    : `<div class="w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center font-black text-lg text-white shadow-md relative overflow-hidden" style="background:${c.color}">
+                            ${c.hijab ? `<div class="absolute inset-0 bg-zinc-950/85 rounded-full scale-110 -translate-y-0.5"></div>` : ''}
+                            <span class="relative z-10">${c.initial}</span>
+                       </div>`;
+                btn.innerHTML = `
+                    ${avatarHtml}
+                    <span class="text-xs font-bold text-zinc-100 truncate w-full text-center">${c.name}</span>
+                `;
+                btn.onclick = () => {
+                    sound.init();
+                    sound.playClick();
+                    selectedCharId = c.id;
+                    selectedNameLabel.textContent = c.name;
+                    renderCharacterMenu();
+                };
+                characterGrid.appendChild(btn);
+            });
+        }
+        renderCharacterMenu();
+
+        document.getElementById('copyRoomBtn').onclick = () => {
+            const input = document.getElementById('roomCodeInput');
+            input.select();
+            document.execCommand('copy');
+            const toast = document.getElementById('toast');
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 1800);
+        };
+
+        // ==========================================
+        // ۶. شروع بازی و انتخاب رندوم شکارچی
+        // ==========================================
+        function startGame(isJoin = false) {
+            sound.init();
+            sound.playClick();
+            buildOfficeMap();
+
+            timeLeft = GAME_DURATION;
+            alertActive = false;
+            alertTimer = 0;
+
+            if (!isJoin && isHost) {
+                const botsCb = document.getElementById('fillWithBotsCheckbox');
+                fillWithBots = botsCb ? botsCb.checked : true;
+                const activeIds = fillWithBots
+                    ? CHARACTERS.map(c => c.id)
+                    : [...new Set([selectedCharId, ...Object.keys(lobbyPeers).map(Number)])];
+                hunterId = activeIds[Math.floor(Math.random() * activeIds.length)];
+                broadcastNet({ type: 'start', senderCharId: selectedCharId, hunterId, fillWithBots });
+            }
+
+            const spawnPoints = [
+                { x: 180, y: 200 }, { x: 750, y: 180 }, { x: 1350, y: 180 }, { x: 2220, y: 200 },
+                { x: 180, y: 580 }, { x: 750, y: 580 }, { x: 1350, y: 580 }, { x: 2220, y: 580 },
+                { x: 180, y: 1000 }, { x: 750, y: 1000 }, { x: 1800, y: 1400 }
+            ].sort(() => Math.random() - 0.5);
+
+            players = CHARACTERS.map((char, idx) => {
+                const sp = spawnPoints[idx % spawnPoints.length];
+                const isHunter = char.id === hunterId;
+                const isLocal = char.id === selectedCharId;
+                const isRemote = !!lobbyPeers[char.id] || !!peerStates[char.id];
+                const isActive = isLocal || isRemote || fillWithBots;
+                return {
+                    ...char,
+                    x: sp.x,
+                    y: sp.y,
+                    vx: 0,
+                    vy: 0,
+                    angle: Math.random() * Math.PI * 2,
+                    radius: 20,
+                    isHunter,
+                    isLocal,
+                    alive: isActive,
+                    isBot: !isLocal && !isRemote,
+                    stamina: 100,
+                    spotting: false,
+                    spotted: false,
+                    aiTimer: 0,
+                    aiDir: Math.random() * Math.PI * 2,
+                    walkPhase: Math.random() * Math.PI * 2,
+                    speed: 0
+                };
+            });
+
+            const local = players.find(p => p.isLocal);
+            const hudAvatar = document.getElementById('hudAvatar');
+            if (spriteDataUrls[local.id]) {
+                hudAvatar.innerHTML = `<img src="${spriteDataUrls[local.id]}" alt="${local.name}" class="w-full h-full object-cover rounded-full">`;
+                hudAvatar.style.background = 'transparent';
+            } else {
+                hudAvatar.textContent = local.initial;
+                hudAvatar.style.background = local.color;
+            }
+            document.getElementById('hudPlayerName').textContent = local.name;
+
+            const roleBadge = document.getElementById('hudRoleBadge');
+            if (local.isHunter) {
+                roleBadge.textContent = 'شکارچی (چراغ‌قوه)';
+                roleBadge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full mt-0.5 inline-block bg-red-500/20 text-red-400 border border-red-500/40';
+            } else {
+                roleBadge.textContent = 'فراری (زنده بمان)';
+                roleBadge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full mt-0.5 inline-block bg-emerald-500/20 text-emerald-400 border border-emerald-500/30';
+            }
+
+            const hunter = players.find(p => p.isHunter);
+            document.getElementById('hunterNameDisplay').textContent = hunter.name;
+
+            document.getElementById('menuScreen').classList.add('hidden');
+            document.getElementById('endScreen').classList.add('hidden');
+            document.getElementById('hud').classList.remove('hidden');
+            document.getElementById('chaseAlertBanner').classList.add('hidden');
+            document.getElementById('vignetteOverlay').classList.remove('red-alert-pulse');
+
+            gameState = 'playing';
+            lastTime = performance.now();
+            requestAnimationFrame(gameLoop);
+        }
+
+        document.getElementById('startBtn').onclick = () => {
+            const roomCode = (document.getElementById('roomCodeInput').value || 'OFFICE-404').trim().toUpperCase();
+            document.getElementById('lobbyRoomCode').textContent = roomCode;
+            document.getElementById('menuScreen').classList.add('hidden');
+            document.getElementById('lobbyScreen').classList.remove('hidden');
+            localReady = false;
+            renderLobby();
+
+            initNetworkChannel(() => {
+                const me = CHARACTERS.find(c => c.id === selectedCharId);
+                broadcastNet({
+                    type: 'lobby_update',
+                    senderCharId: selectedCharId,
+                    name: me ? me.name : 'بازیکن',
+                    ready: localReady,
+                    isHost
+                });
+                renderLobby();
+            });
+        };
+
+        document.getElementById('readyBtn').onclick = () => {
+            if (document.getElementById('readyBtn').disabled) return;
+            sound.init();
+            sound.playClick();
+            localReady = !localReady;
+            const me = CHARACTERS.find(c => c.id === selectedCharId);
+            renderLobby();
+            broadcastNet({
+                type: 'lobby_update',
+                senderCharId: selectedCharId,
+                name: me ? me.name : 'بازیکن',
+                ready: localReady,
+                isHost,
+                peerId: peer ? peer.id : 'local'
+            });
+        };
+
+        document.getElementById('hostStartBtn').onclick = () => {
+            if (!isHost) return;
+            document.getElementById('lobbyScreen').classList.add('hidden');
+            startGame(false);
+        };
+
+        document.getElementById('fillWithBotsCheckbox').onchange = (e) => {
+            if (!isHost) return;
+            fillWithBots = e.target.checked;
+            broadcastNet({ type: 'lobby_config', senderCharId: selectedCharId, fillWithBots });
+        };
+
+        document.getElementById('leaveLobbyBtn').onclick = () => {
+            destroyNetwork();
+            document.getElementById('lobbyScreen').classList.add('hidden');
+            document.getElementById('menuScreen').classList.remove('hidden');
+        };
+        document.getElementById('restartBtn').onclick = () => startGame(false);
+        document.getElementById('backToMenuBtn').onclick = () => {
+            gameState = 'menu';
+            document.getElementById('endScreen').classList.add('hidden');
+            document.getElementById('hud').classList.add('hidden');
+            document.getElementById('menuScreen').classList.remove('hidden');
+        };
+
+        // ==========================================
+        // ۷. رویدادهای ورودی
+        // ==========================================
+        window.addEventListener('keydown', e => {
+            keys[e.key.toLowerCase()] = true;
+            if (e.key === 'Shift') keys['shift'] = true;
+        });
+        window.addEventListener('keyup', e => {
+            keys[e.key.toLowerCase()] = false;
+            if (e.key === 'Shift') keys['shift'] = false;
+        });
+        window.addEventListener('mousemove', e => {
+            mouse.x = e.clientX;
+            mouse.y = e.clientY;
+        });
+
+        const bindTouch = (id, key) => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.addEventListener('touchstart', e => { e.preventDefault(); keys[key] = true; });
+            el.addEventListener('touchend', e => { e.preventDefault(); keys[key] = false; });
+        };
+        bindTouch('btnUp', 'arrowup');
+        bindTouch('btnDown', 'arrowdown');
+        bindTouch('btnLeft', 'arrowright');
+        bindTouch('btnRight', 'arrowleft');
+        bindTouch('btnSprint', 'shift');
+
+        // ==========================================
+        // ۸. برخورد دایره با مستطیل
+        // ==========================================
+        function resolveCollision(entity) {
+            for (const o of obstacles) {
+                const closestX = Math.max(o.x, Math.min(entity.x, o.x + o.w));
+                const closestY = Math.max(o.y, Math.min(entity.y, o.y + o.h));
+                const dx = entity.x - closestX;
+                const dy = entity.y - closestY;
+                const distSq = dx * dx + dy * dy;
+                if (distSq < entity.radius * entity.radius) {
+                    const dist = Math.sqrt(distSq) || 0.001;
+                    const overlap = entity.radius - dist;
+                    entity.x += (dx / dist) * overlap;
+                    entity.y += (dy / dist) * overlap;
+                }
+            }
+            entity.x = Math.max(50 + entity.radius, Math.min(WORLD_W - 50 - entity.radius, entity.x));
+            entity.y = Math.max(50 + entity.radius, Math.min(WORLD_H - 50 - entity.radius, entity.y));
+        }
+
+        function hasLineOfSight(x1, y1, x2, y2) {
+            const steps = 22;
+            for (let i = 1; i < steps; i++) {
+                const t = i / steps;
+                const px = x1 + (x2 - x1) * t;
+                const py = y1 + (y2 - y1) * t;
+                for (const o of obstacles) {
+                    if (px >= o.x && px <= o.x + o.w && py >= o.y && py <= o.y + o.h) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        // ==========================================
+        // ۹. الگوریتم Raycasting
+        // ==========================================
+        function castRay(ox, oy, angle, maxDist) {
+            const dx = Math.cos(angle);
+            const dy = Math.sin(angle);
+            let step = 8;
+            for (let d = 0; d < maxDist; d += step) {
+                const px = ox + dx * d;
+                const py = oy + dy * d;
+                for (const o of obstacles) {
+                    if (px >= o.x && px <= o.x + o.w && py >= o.y && py <= o.y + o.h) {
+                        return { x: px, y: py };
+                    }
+                }
+            }
+            return { x: ox + dx * maxDist, y: oy + dy * maxDist };
+        }
+
+        // ==========================================
+        // ۱۰. به‌روزرسانی منطق بازی
+        // ==========================================
+        function update(dt) {
+            if (gameState !== 'playing') return;
+
+            timeLeft -= dt;
+            if (timeLeft <= 0) {
+                timeLeft = 0;
+                endGame(false);
+                return;
+            }
+
+            const mins = Math.floor(timeLeft / 60).toString().padStart(2, '0');
+            const secs = Math.floor(timeLeft % 60).toString().padStart(2, '0');
+            document.getElementById('timerDisplay').textContent = `${mins}:${secs}`;
+
+            const hunter = players.find(p => p.isHunter);
+            const local = players.find(p => p.isLocal);
+            let anyoneSpotted = false;
+
+            players.forEach(p => { p.spotted = false; });
+
+            const coneDist = 470;
+            const coneHalfAngle = 0.38;
+
+            players.forEach(p => {
+                if (p.isHunter || !p.alive) return;
+                const dx = p.x - hunter.x;
+                const dy = p.y - hunter.y;
+                const dist = Math.hypot(dx, dy);
+                if (dist < coneDist) {
+                    const angleToP = Math.atan2(dy, dx);
+                    let diff = angleToP - hunter.angle;
+                    while (diff > Math.PI) diff -= Math.PI * 2;
+                    while (diff < -Math.PI) diff += Math.PI * 2;
+                    if (Math.abs(diff) < coneHalfAngle && hasLineOfSight(hunter.x, hunter.y, p.x, p.y)) {
+                        p.spotted = true;
+                        anyoneSpotted = true;
+                    }
+                }
+            });
+
+            hunter.spotting = anyoneSpotted;
+
+            if (anyoneSpotted) {
+                if (!alertActive) sound.playRedAlert();
+                alertActive = true;
+                alertTimer = 1.5;
+                document.getElementById('chaseAlertBanner').classList.remove('hidden');
+                document.getElementById('vignetteOverlay').classList.add('red-alert-pulse');
+                sound.playHeartbeat(true);
+            } else {
+                alertTimer -= dt;
+                if (alertTimer <= 0) {
+                    alertActive = false;
+                    document.getElementById('chaseAlertBanner').classList.add('hidden');
+                    document.getElementById('vignetteOverlay').classList.remove('red-alert-pulse');
+                }
+                const distToLocal = Math.hypot(local.x - hunter.x, local.y - hunter.y);
+                if (!local.isHunter && local.alive && distToLocal < 420) {
+                    sound.playHeartbeat(distToLocal < 220);
+                }
+            }
+
+            players.forEach(p => {
+                if (!p.alive) return;
+
+                let moveX = 0, moveY = 0;
+                let sprinting = false;
+
+                if (p.isLocal) {
+                    if (keys['w'] || keys['arrowup']) moveY -= 1;
+                    if (keys['s'] || keys['arrowdown']) moveY += 1;
+                    if (keys['a'] || keys['arrowleft']) moveX -= 1;
+                    if (keys['d'] || keys['arrowright']) moveX += 1;
+
+                    if (keys['shift'] && p.stamina > 5 && (moveX !== 0 || moveY !== 0)) {
+                        sprinting = true;
+                        const drainRate = (p.isHunter && p.spotting) ? 58 : 35;
+                        p.stamina = Math.max(0, p.stamina - drainRate * dt);
+                    } else {
+                        p.stamina = Math.min(100, p.stamina + 20 * dt);
+                    }
+
+                    if (p.isHunter) {
+                        const worldMouseX = mouse.x + camera.x - width / 2;
+                        const worldMouseY = mouse.y + camera.y - height / 2;
+                        p.angle = Math.atan2(worldMouseY - p.y, worldMouseX - p.x);
+                    } else if (moveX !== 0 || moveY !== 0) {
+                        p.angle = Math.atan2(moveY, moveX);
+                    }
+                } else if (peerStates[p.id] && (performance.now() - peerStates[p.id].lastSeen) < 3000) {
+                    const remote = peerStates[p.id];
+                    p.x += (remote.x - p.x) * Math.min(1, dt * 14);
+                    p.y += (remote.y - p.y) * Math.min(1, dt * 14);
+                    p.angle = remote.angle;
+                    p.speed = remote.speed;
+                    p.alive = remote.alive;
+                    p.spotting = remote.spotting;
+                    p.walkPhase = remote.walkPhase;
+                    return;
+                } else if (!fillWithBots) {
+                    return;
+                } else {
+                    p.aiTimer -= dt;
+                    if (p.isHunter) {
+                        let target = players.find(o => o.alive && !o.isHunter && o.spotted);
+                        if (!target) {
+                            const aliveList = players.filter(o => o.alive && !o.isHunter);
+                            if (aliveList.length > 0 && p.aiTimer <= 0) {
+                                p.aiTimer = 2.5 + Math.random() * 2;
+                                const randTarget = aliveList[Math.floor(Math.random() * aliveList.length)];
+                                p.aiDir = Math.atan2(randTarget.y - p.y, randTarget.x - p.x);
+                            }
+                            moveX = Math.cos(p.aiDir);
+                            moveY = Math.sin(p.aiDir);
+                            p.angle = p.aiDir;
+                        } else {
+                            p.aiDir = Math.atan2(target.y - p.y, target.x - p.x);
+                            moveX = Math.cos(p.aiDir);
+                            moveY = Math.sin(p.aiDir);
+                            p.angle = p.aiDir;
+                            sprinting = true;
+                        }
+                    } else {
+                        const d = Math.hypot(p.x - hunter.x, p.y - hunter.y);
+                        if (d < 340 || p.spotted) {
+                            const fleeAngle = Math.atan2(p.y - hunter.y, p.x - hunter.x);
+                            p.aiDir = fleeAngle + (Math.random() - 0.5) * 0.4;
+                            sprinting = p.stamina > 15;
+                        } else if (p.aiTimer <= 0) {
+                            p.aiTimer = 1.5 + Math.random() * 2.5;
+                            p.aiDir = Math.random() * Math.PI * 2;
+                        }
+                        moveX = Math.cos(p.aiDir);
+                        moveY = Math.sin(p.aiDir);
+                        p.angle = p.aiDir;
+                    }
+                }
+
+                let baseSpeed = 165;
+                if (p.isHunter) {
+                    if (p.spotting) {
+                        baseSpeed = sprinting ? 250 : 215;
+                    } else if (sprinting) {
+                        baseSpeed *= 1.15;
+                    }
+                } else if (sprinting) {
+                    baseSpeed *= 1.38;
+                }
+
+                const len = Math.hypot(moveX, moveY);
+                if (len > 0) {
+                    moveX /= len;
+                    moveY /= len;
+                }
+
+                p.x += moveX * baseSpeed * dt;
+                p.y += moveY * baseSpeed * dt;
+                p.speed = len > 0 ? baseSpeed : 0;
+                if (len > 0) {
+                    p.walkPhase += dt * (sprinting ? 18 : 11);
+                } else {
+                    p.walkPhase *= 0.85;
+                }
+                resolveCollision(p);
+            });
+
+            players.forEach(p => {
+                if (p.isHunter || !p.alive) return;
+                const d = Math.hypot(p.x - hunter.x, p.y - hunter.y);
+                if (d < hunter.radius + p.radius + 4) {
+                    p.alive = false;
+                    sound.playCatch();
+                }
+            });
+
+            const aliveSurvivors = players.filter(p => !p.isHunter && p.alive).length;
+            const totalSurvivors = players.filter(p => !p.isHunter && (p.isLocal || peerStates[p.id] || lobbyPeers[p.id] || fillWithBots)).length;
+            document.getElementById('survivorsCount');
+            document.getElementById('aliveCount').textContent = `${aliveSurvivors}/${totalSurvivors || 1}`;
+            document.getElementById('staminaBar').style.width = `${Math.round(local.stamina)}%`;
+            document.getElementById('staminaText').textContent = `${Math.round(local.stamina)}%`;
+
+            if (aliveSurvivors === 0) {
+                endGame(true);
+                return;
+            }
+            const focusTarget = (local.alive || local.isHunter) ? local : hunter;
+            camera.x += (focusTarget.x - camera.x) * Math.min(1, dt * 8);
+            camera.y += (focusTarget.y - camera.y) * Math.min(1, dt * 8);
+
+            netSyncTimer += dt;
+            if (netSyncTimer >= 0.05) {
+                netSyncTimer = 0;
+                broadcastNet({
+                    type: 'state',
+                    senderCharId: local.id,
+                    player: {
+                        x: local.x,
+                        y: local.y,
+                        angle: local.angle,
+                        speed: local.speed,
+                        alive: local.alive,
+                        spotting: local.spotting,
+                        walkPhase: local.walkPhase
+                    }
+                });
+            }
+        }
+
+        function endGame(hunterWon) {
+            gameState = 'ended';
+            const hunter = players.find(p => p.isHunter);
+            const endEmoji = document.getElementById('endEmoji');
+            const endTitle = document.getElementById('endTitle');
+            const endDesc = document.getElementById('endDesc');
+
+            if (hunterWon) {
+                endEmoji.textContent = '😈';
+                endTitle.textContent = 'شکارچی برنده شد!';
+                endTitle.className = 'text-3xl font-black mb-2 text-red-500';
+                endDesc.textContent = `${hunter.name} موفق شد قبل از تمام شدن ۲ دقیقه، تمام همکاران را در تاریکی شکار کند!`;
+            } else {
+                endEmoji.textContent = '🎉';
+                endTitle.textContent = 'فراری‌ها برنده شدند!';
+                endTitle.className = 'text-3xl font-black mb-2 text-emerald-400';
+                endDesc.textContent = `زمان ۲ دقیقه به پایان رسید و همکاران توانستند از دست ${hunter.name} زنده بمانند!`;
+            }
+            document.getElementById('endScreen').classList.remove('hidden');
+        }
+
+        // ==========================================
+        // ۱۱. رندر ۲.۵ بعدی دفتر کار و نورپردازی
+        // ==========================================
+        function drawOfficeFloor(offsetX, offsetY) {
+            ctx.fillStyle = '#5c4028';
+            ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+            if (envImgLoaded) {
+                const pattern = ctx.createPattern(envImg, 'repeat');
+                if (pattern) {
+                    ctx.save();
+                    ctx.globalAlpha = 0.22;
+                    ctx.fillStyle = pattern;
+                    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+                    ctx.restore();
+                }
+            }
+        }
+
+        function drawProps() {
+            props.forEach(p => {
+                if (p.type === 'chair') {
+                    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+                    ctx.beginPath();
+                    ctx.arc(p.x + 4, p.y + 6, 18, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#18181b';
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, 17, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = '#3f3f46';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                } else if (p.type === 'plant') {
+                    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+                    ctx.beginPath();
+                    ctx.arc(p.x + 6, p.y + 8, 22, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#f4f4f5';
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, 18, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#15803d';
+                    for (let i = 0; i < 6; i++) {
+                        const a = i * (Math.PI / 3);
+                        ctx.beginPath();
+                        ctx.ellipse(p.x + Math.cos(a) * 10, p.y + Math.sin(a) * 10, 12, 6, a, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+            });
+        }
+
+        function drawObstacles25D() {
+            obstacles.forEach(o => {
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+                ctx.fillRect(o.x + 12, o.y + 16, o.w, o.h);
+
+                if (o.type === 'wall') {
+                    ctx.fillStyle = '#2c221b';
+                    ctx.fillRect(o.x, o.y, o.w, o.h);
+                    ctx.fillStyle = '#4a3a2f';
+                    ctx.fillRect(o.x, o.y - 18, o.w, o.h);
+                } else if (o.type === 'desk') {
+                    ctx.fillStyle = '#9ca3af';
+                    ctx.fillRect(o.x, o.y, o.w, o.h);
+                    ctx.fillStyle = '#f4f4f5';
+                    ctx.fillRect(o.x, o.y - 14, o.w, o.h);
+                    ctx.fillStyle = '#6b7280';
+                    ctx.fillRect(o.x, o.y - 14 + o.h / 2 - 4, o.w, 8);
+                    ctx.fillStyle = '#09090b';
+                    ctx.fillRect(o.x + 35, o.y - 2, 48, 12);
+                    ctx.fillRect(o.x + 185, o.y - 2, 48, 12);
+                    ctx.fillRect(o.x + 35, o.y + o.h - 38, 48, 12);
+                    ctx.fillRect(o.x + 185, o.y + o.h - 38, 48, 12);
+                } else if (o.type === 'whiteboard') {
+                    ctx.fillStyle = '#d4d4d8';
+                    ctx.fillRect(o.x, o.y, o.w, o.h);
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(o.x, o.y - 20, o.w, o.h);
+                    ctx.strokeStyle = '#3f3f46';
+                    ctx.lineWidth = 3;
+                    ctx.strokeRect(o.x, o.y - 20, o.w, o.h);
+                } else if (o.type === 'cabinet') {
+                    ctx.fillStyle = '#3f3f46';
+                    ctx.fillRect(o.x, o.y, o.w, o.h);
+                    ctx.fillStyle = '#71717a';
+                    ctx.fillRect(o.x, o.y - 18, o.w, o.h);
+                }
+            });
+        }
+
+        function drawPlayers() {
+            const sortedPlayers = [...players].filter(p => p.alive).sort((a, b) => a.y - b.y);
+
+            sortedPlayers.forEach(p => {
+                ctx.save();
+                ctx.translate(p.x, p.y);
+
+                const isMoving = p.speed > 5;
+                const walk = isMoving ? Math.sin(p.walkPhase) : 0;
+                const bounce = isMoving ? Math.abs(Math.cos(p.walkPhase)) * 4.5 : Math.sin(performance.now() * 0.004 + p.id) * 1.2;
+                const lean = isMoving ? Math.sin(p.walkPhase) * 0.06 : 0;
+                const facingLeft = Math.cos(p.angle) < -0.15;
+                const lookDirX = Math.cos(p.angle) * 2.8;
+
+                const hasBeard = [0, 1, 4, 7].includes(p.id);
+                const skinTone = [0, 1, 4, 7, 8].includes(p.id) ? '#e8be9e' : '#f1cfb4';
+                const hairColor = p.hair || '#18181b';
+                const isScared = p.spotted && !p.isHunter;
+                const isEvil = p.isHunter && p.spotting;
+
+                ctx.fillStyle = 'rgba(0,0,0,0.48)';
+                ctx.beginPath();
+                ctx.ellipse(0, 22, 18, 8, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (p.spotted || isEvil) {
+                    ctx.save();
+                    ctx.strokeStyle = 'rgba(239, 68, 68, 0.85)';
+                    ctx.lineWidth = 3;
+                    ctx.shadowColor = '#ef4444';
+                    ctx.shadowBlur = 16;
+                    ctx.beginPath();
+                    ctx.ellipse(0, 22, 24, 11, 0, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                ctx.save();
+                ctx.rotate(lean);
+
+                const pImg = portraitImages[p.id];
+                if (pImg && pImg.complete && pImg.naturalWidth > 0) {
+                    ctx.save();
+                    if (facingLeft) ctx.scale(-1, 1);
+                    ctx.drawImage(pImg, -26, -68 - bounce, 52, 92);
+
+                    if (isEvil) {
+                        ctx.fillStyle = '#ff1e1e';
+                        ctx.shadowColor = '#ff0000';
+                        ctx.shadowBlur = 10;
+                        ctx.beginPath();
+                        ctx.arc(-4.5, -56 - bounce, 2, 0, Math.PI * 2);
+                        ctx.arc(4.5, -56 - bounce, 2, 0, Math.PI * 2);
+                        ctx.fill();
+
+                        ctx.strokeStyle = '#ff1e1e';
+                        ctx.lineWidth = 2.2;
+                        ctx.beginPath();
+                        ctx.arc(0, -51 - bounce, 5.5, 0.1 * Math.PI, 0.9 * Math.PI);
+                        ctx.stroke();
+                    }
+                    ctx.restore();
+                } else {
+                    const legSwing = walk * 9;
+                    ctx.fillStyle = '#18181b';
+                    ctx.fillRect(-7, 6 + legSwing * 0.25, 6, 15);
+                    ctx.fillRect(1, 6 - legSwing * 0.25, 6, 15);
+                    ctx.fillStyle = p.shirt;
+                    ctx.beginPath();
+                    ctx.roundRect(-12, -17 - bounce, 24, 24, 7);
+                    ctx.fill();
+                    if (p.hijab) {
+                        ctx.fillStyle = '#09090b';
+                        ctx.beginPath();
+                        ctx.roundRect(-14, -50 - bounce, 28, 30, 8);
+                        ctx.fill();
+                    }
+                    ctx.fillStyle = skinTone;
+                    ctx.beginPath();
+                    ctx.roundRect(-11, -47 - bounce, 22, 26, 7);
+                    ctx.fill();
+
+                    if (!p.hijab) {
+                        ctx.fillStyle = hairColor;
+                        ctx.beginPath();
+                        ctx.roundRect(-11, -50 - bounce, 22, 9, [7, 7, 2, 2]);
+                        ctx.fill();
+                        if (hasBeard) {
+                            ctx.beginPath();
+                            ctx.roundRect(-11, -30 - bounce, 22, 9, [2, 2, 7, 7]);
+                            ctx.fill();
+                        }
+                    }
+
+                    ctx.fillStyle = isEvil ? '#ff1e1e' : '#18181b';
+                    ctx.beginPath();
+                    ctx.arc(-4.2 + lookDirX * 0.35, -36 - bounce, isScared ? 2.1 : 1.7, 0, Math.PI * 2);
+                    ctx.arc(4.2 + lookDirX * 0.35, -36 - bounce, isScared ? 2.1 : 1.7, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.strokeStyle = isEvil ? '#ff1e1e' : '#7c2d12';
+                    ctx.lineWidth = isEvil ? 2.2 : 1.5;
+                    ctx.beginPath();
+                    if (isEvil) {
+                        ctx.arc(0, -30 - bounce, 5, 0.1 * Math.PI, 0.9 * Math.PI);
+                    } else if (isScared) {
+                        ctx.arc(0, -27 - bounce, 2.5, 0, Math.PI * 2);
+                    } else {
+                        ctx.moveTo(-3.5, -28 - bounce);
+                        ctx.lineTo(3.5, -28 - bounce);
+                    }
+                    ctx.stroke();
+                }
+
+                ctx.restore();
+
+                if (p.isHunter) {
+                    ctx.save();
+                    ctx.translate(0, -10 - bounce);
+                    ctx.rotate(p.angle);
+
+                    ctx.strokeStyle = p.shirt;
+                    ctx.lineWidth = 6.5;
+                    ctx.beginPath();
+                    ctx.moveTo(4, 0);
+                    ctx.lineTo(22, 0);
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#18181b';
+                    ctx.fillRect(19, -4, 15, 8);
+                    ctx.fillStyle = '#3f3f46';
+                    ctx.fillRect(32, -6, 5, 12);
+                    ctx.fillStyle = p.spotting ? '#ff2a2a' : '#fef9c3';
+                    ctx.shadowColor = p.spotting ? '#ef4444' : '#fef08a';
+                    ctx.shadowBlur = 14;
+                    ctx.fillRect(36, -5, 3, 10);
+                    ctx.restore();
+                }
+
+                ctx.font = 'bold 11px Vazirmatn';
+                ctx.textAlign = 'center';
+                const labelW = ctx.measureText(p.name).width + 12;
+                ctx.fillStyle = p.isHunter ? 'rgba(185, 28, 28, 0.9)' : 'rgba(9, 9, 11, 0.82)';
+                ctx.beginPath();
+                ctx.roundRect(-labelW / 2, -80 - bounce, labelW, 18, 6);
+                ctx.fill();
+                ctx.fillStyle = '#ffffff';
+                ctx.fillText(p.name, 0, -67 - bounce);
+
+                ctx.restore();
+            });
+        }
+
+        function drawDarknessAndFlashlight(offsetX, offsetY) {
+            const hunter = players.find(p => p.isHunter);
+            const local = players.find(p => p.isLocal);
+
+            lctx.globalCompositeOperation = 'source-over';
+            lctx.fillStyle = 'rgba(3, 3, 7, 0.93)';
+            lctx.fillRect(0, 0, width, height);
+
+            lctx.globalCompositeOperation = 'destination-out';
+            if (!local.isHunter && local.alive) {
+                const lx = local.x + offsetX;
+                const ly = local.y + offsetY;
+                const g = lctx.createRadialGradient(lx, ly, 20, lx, ly, 165);
+                g.addColorStop(0, 'rgba(0,0,0,1)');
+                g.addColorStop(1, 'rgba(0,0,0,0)');
+                lctx.fillStyle = g;
+                lctx.beginPath();
+                lctx.arc(lx, ly, 165, 0, Math.PI * 2);
+                lctx.fill();
+            }
+
+            const hcx = hunter.x + offsetX;
+            const hcy = (hunter.y - 24) + offsetY;
+            const hg = lctx.createRadialGradient(hcx, hcy, 18, hcx, hcy, 88);
+            hg.addColorStop(0, 'rgba(0,0,0,1)');
+            hg.addColorStop(0.6, 'rgba(0,0,0,0.88)');
+            hg.addColorStop(1, 'rgba(0,0,0,0)');
+            lctx.fillStyle = hg;
+            lctx.beginPath();
+            lctx.arc(hcx, hcy, 88, 0, Math.PI * 2);
+            lctx.fill();
+
+            const muzzleX = hunter.x + Math.cos(hunter.angle) * 36;
+            const muzzleY = hunter.y - 10 + Math.sin(hunter.angle) * 36;
+            const hx = muzzleX + offsetX;
+            const hy = muzzleY + offsetY;
+            const coneDist = 470;
+            const coneHalf = 0.38;
+            const rays = 44;
+
+            lctx.beginPath();
+            lctx.moveTo(hx, hy);
+            for (let i = 0; i <= rays; i++) {
+                const a = hunter.angle - coneHalf + (i / rays) * (coneHalf * 2);
+                const hit = castRay(muzzleX, muzzleY, a, coneDist);
+                lctx.lineTo(hit.x + offsetX, hit.y + offsetY);
+            }
+            lctx.closePath();
+
+            const fg = lctx.createRadialGradient(hx, hy, 10, hx, hy, coneDist);
+            fg.addColorStop(0, 'rgba(0,0,0,1)');
+            fg.addColorStop(0.85, 'rgba(0,0,0,0.85)');
+            fg.addColorStop(1, 'rgba(0,0,0,0)');
+            lctx.fillStyle = fg;
+            lctx.fill();
+
+            ctx.drawImage(lightCanvas, 0, 0);
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(hx, hy);
+            for (let i = 0; i <= rays; i++) {
+                const a = hunter.angle - coneHalf + (i / rays) * (coneHalf * 2);
+                const hit = castRay(muzzleX, muzzleY, a, coneDist);
+                ctx.lineTo(hit.x + offsetX, hit.y + offsetY);
+            }
+            ctx.closePath();
+
+            const tint = ctx.createRadialGradient(hx, hy, 10, hx, hy, coneDist);
+            if (hunter.spotting) {
+                tint.addColorStop(0, 'rgba(239, 68, 68, 0.55)');
+                tint.addColorStop(1, 'rgba(220, 38, 38, 0.05)');
+            } else {
+                tint.addColorStop(0, 'rgba(255, 255, 240, 0.25)');
+                tint.addColorStop(1, 'rgba(255, 255, 255, 0.02)');
+            }
+            ctx.fillStyle = tint;
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function render() {
+            const offsetX = width / 2 - camera.x;
+            const offsetY = height / 2 - camera.y;
+
+            ctx.fillStyle = '#09090b';
+            ctx.fillRect(0, 0, width, height);
+
+            ctx.save();
+            ctx.translate(offsetX, offsetY);
+            drawOfficeFloor(offsetX, offsetY);
+            drawProps();
+            drawObstacles25D();
+            drawPlayers();
+            ctx.restore();
+
+            drawDarknessAndFlashlight(offsetX, offsetY);
+        }
+
+        function gameLoop(now) {
+            if (gameState !== 'playing') return;
+            const dt = Math.min(0.05, (now - lastTime) / 1000);
+            lastTime = now;
+            update(dt);
+            render();
+            requestAnimationFrame(gameLoop);
+        }
+    </script>
+</body>
+</html>
